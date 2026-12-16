@@ -40,12 +40,13 @@ module Plivo
         # @option options [Status] :status
         # @option options [Status] :limit
         # @option options [Status] :offset
+        # @option options [String] :authplus_status one or more statuses, comma separated
         # @return [Hash]
       def list(options=nil)
         return perform_list_without_object if options.nil?
   
         params = {}
-        %i[status type limit offset].each do |param|
+        %i[status type limit offset authplus_status].each do |param|
           if options.key?(param) && valid_param?(param, options[param],
                                                    [String, Integer], true)
             params[param] = options[param]
@@ -84,6 +85,32 @@ module Plivo
         valid_param?(:brand_id, brand_id, [String, Symbol], true)
         identifier = brand_id + '/usecases'
         perform_action_with_identifier(identifier, 'GET', nil)
+      end
+
+        ##
+        # Start Auth+ for a brand: the business contact email gets a PIN to verify.
+        # Without business_contact_email, the email on the brand's profile is used.
+        #
+        # Charged when accepted. If the call times out or returns a 500, check
+        # authplus_status with get before calling again: Auth+ may have started.
+        # @param [String] brand_id
+        # @param [Hash] options
+        # @option options [String] :business_contact_email
+      def trigger_authplus(brand_id, options = nil)
+        valid_param?(:brand_id, brand_id, [String, Symbol], true)
+        valid_param?(:options, options, Hash)
+        identifier = brand_id.to_s + '/authplus'
+        perform_action_with_identifier(identifier, 'POST', options)
+      end
+
+        ##
+        # Resend the Auth+ PIN email while Auth+ is in progress. The previous PIN
+        # stops working. Free, and allowed an hour after the last PIN email.
+        # @param [String] brand_id
+      def resend_authplus(brand_id)
+        valid_param?(:brand_id, brand_id, [String, Symbol], true)
+        identifier = brand_id.to_s + '/authplus/resend'
+        perform_action_with_identifier(identifier, 'POST', nil)
       end
 
       ##
