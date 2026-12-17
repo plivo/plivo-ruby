@@ -16,6 +16,8 @@ describe 'Brand test' do
      brand_type: obj['brand_type'],
      ein_issuing_country:obj['ein_issuing_country'],
      registration_status: obj['registration_status'],
+     authplus_status: obj['authplus_status'],
+     business_contact_email: obj['business_contact_email'],
      brand_alias: obj['brand_alias'],
      profile_uuid: obj['profile_uuid'],
      vertical: obj['vertical'],
@@ -185,5 +187,65 @@ describe 'Brand test' do
                        method: 'DELETE',
                        data: nil)
     end
-    
+    it 'trigger authplus' do
+        contents = File.read(Dir.pwd + '/spec/mocks/brandTriggerAuthplusResponse.json')
+        mock(200, JSON.parse(contents))
+        response = @api.brand
+                       .trigger_authplus(
+                         'BRPXS6E',
+                         business_contact_email: 'jane.doe@example.com'
+                       )
+        expect(response.authplus_status).to eql('INITIATED')
+        expect(response.message).to eql('Auth+ verification started.')
+        compare_requests(uri: '/v1/Account/MAXXXXXXXXXXXXXXXXXX/10dlc/Brand/'\
+                         'BRPXS6E/authplus/',
+                         method: 'POST',
+                         data: { business_contact_email: 'jane.doe@example.com' })
+    end
+    it 'trigger authplus with the profile email' do
+        contents = File.read(Dir.pwd + '/spec/mocks/brandTriggerAuthplusResponse.json')
+        mock(200, JSON.parse(contents))
+        @api.brand.trigger_authplus('BRPXS6E')
+        compare_requests(uri: '/v1/Account/MAXXXXXXXXXXXXXXXXXX/10dlc/Brand/'\
+                         'BRPXS6E/authplus/',
+                         method: 'POST',
+                         data: nil)
+    end
+    it 'trigger authplus refused' do
+        mock(409, {
+               'api_id' => 'e1474046-0723-11ed-ab02-0242ac110004',
+               'error' => 'Auth+ is already completed for this brand.'
+             })
+        expect { @api.brand.trigger_authplus('BRPXS6E') }
+          .to raise_error(Plivo::Exceptions::InvalidRequestError,
+                          /Auth\+ is already completed for this brand\./)
+    end
+    it 'resend authplus' do
+        contents = File.read(Dir.pwd + '/spec/mocks/brandResendAuthplusResponse.json')
+        mock(200, JSON.parse(contents))
+        response = @api.brand.resend_authplus('BRPXS6E')
+        expect(response.message).to eql('Verification email sent.')
+        compare_requests(uri: '/v1/Account/MAXXXXXXXXXXXXXXXXXX/10dlc/Brand/'\
+                         'BRPXS6E/authplus/resend/',
+                         method: 'POST',
+                         data: nil)
+    end
+    it 'list brand filtered by authplus status' do
+        contents = File.read(Dir.pwd + '/spec/mocks/brandListResponse.json')
+        mock(200, JSON.parse(contents))
+        response = @api.brand.list(authplus_status: 'REQUIRED,FAILED')
+        expect(response['brands'][0]['authplus_status']).to eql('COMPLETED')
+        expect(response['brands'][0]['business_contact_email']).to eql('jane.doe@example.com')
+        expect(response['brands'][1]).not_to have_key('authplus_status')
+        compare_requests(uri: '/v1/Account/MAXXXXXXXXXXXXXXXXXX/10dlc/Brand/',
+                         method: 'GET',
+                         data: { authplus_status: 'REQUIRED,FAILED' })
+    end
+    it 'get brand with authplus fields' do
+        contents = File.read(Dir.pwd + '/spec/mocks/brandGetResponse.json')
+        mock(200, JSON.parse(contents))
+        response = @api.brand.get('BRPXS6E')
+        expect(response.brand['authplus_status']).to eql('COMPLETED')
+        expect(response.brand['business_contact_email']).to eql('jane.doe@example.com')
+    end
 end
